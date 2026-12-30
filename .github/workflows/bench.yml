@@ -23,8 +23,7 @@ jobs:
              cd probe && cargo build --release -q && cp target/release/probe ../../r/a/b/bin/probe-$v) &
           done; wait; ls r/a/b/bin
       - run: cd r/a/b && python3 bench.py 7 coords base base2 final
-      - run: cd r/a/b && python3 bench.py 7 parse base base2 final
-      - name: Calls and instruction counts of the loops
+      - name: Compare the machine code of the loops
         run: |
-          cd r/a/b/bin; for v in base base2 final; do for f in line_string_bounds polygon_bounds multi_point_bounds extend; do
-            echo "== $v $f"; objdump -dC --no-show-raw-insn coords-$v | awk -v f="$f" '/^[0-9a-f]+ <.*>:$/{p=index($0,f)>0; if(p)print} p&&/call/' | cut -c1-170 | sort | uniq -c | sort -rn | head -12; done; done
+          cd r/a/b/bin; for v in base base2 final; do objdump -dC --no-show-raw-insn --no-addresses coords-$v | awk '/^<.*>:$/{p=/Bencher.*iter.*bench_bounds|line_string_bounds|polygon_bounds/; } p' | sed -E 's/0x[0-9a-f]+\(%rip\)/X(%rip)/g; s/ +# .*//; s/\+0x[0-9a-f]+>/>/g' > $v.s; grep -c . $v.s; grep '^<' $v.s | cut -c1-200; done
+          echo "DIFF base/base2: $(diff base.s base2.s | grep -c '^[<>]')"; echo "DIFF base/final: $(diff base.s final.s | grep -c '^[<>]')"; diff base.s final.s | head -150
