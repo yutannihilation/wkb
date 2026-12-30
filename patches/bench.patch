@@ -26,7 +26,7 @@ index d951996..bd91f02 100644
  doctest = true
 diff --git a/benches/coords.rs b/benches/coords.rs
 new file mode 100644
-index 0000000..bced352
+index 0000000..7df3568
 --- /dev/null
 +++ b/benches/coords.rs
 @@ -0,0 +1,143 @@
@@ -95,7 +95,9 @@ index 0000000..bced352
 +
 +const EMPTY: Bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
 +
-+#[inline]
++// `inline(always)`, because LLVM otherwise may or may not inline it depending on the reader's code,
++// and then the call dominates the timings.
++#[inline(always)]
 +fn extend(bounds: Bounds, coord: impl CoordTrait<T = f64>) -> Bounds {
 +    let (x, y) = (coord.x(), coord.y());
 +    [
@@ -105,8 +107,6 @@ index 0000000..bced352
 +        bounds[3].max(y),
 +    ]
 +}
-+
-+// One function per geometry type, so that each loop is optimized on its own.
 +
 +fn line_string_bounds(line: &impl LineStringTrait<T = f64>) -> Bounds {
 +    let mut bounds = EMPTY;
