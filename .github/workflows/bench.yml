@@ -3,6 +3,19 @@ on: push
 permissions:
   contents: read
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" kit
+          git clone -q https://github.com/georust/wkb up && cd up && git checkout -q b703202
+          cat ../kit/patches/bench.patch ../kit/patches/final.patch | git apply
+          sudo apt-get update -qq && sudo apt-get install -y -qq libgeos-dev >/dev/null
+          rustup toolchain install 1.82 --profile minimal
+          cargo +1.82 build --release --target-dir target-msrv && echo "MSRV 1.82 build ok"
+          cargo fmt --all -- --check && cargo clippy --all-features --all-targets -- -Dwarnings && echo "fmt and clippy ok"
+          cargo test --all-features && cargo test --no-default-features && cargo build --release && echo "tests and release build ok"
   timings:
     runs-on: ubuntu-latest
     timeout-minutes: 15

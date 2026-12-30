@@ -1,12 +1,12 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index e971362..5029848 100644
+index e971362..e87c17c 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -11,6 +11,7 @@
  - Store the point count of `reader::LineString`, `reader::LinearRing` and `reader::MultiPoint` as a `u32`, shrinking each by 8 bytes on 64-bit platforms.
  - Reject geometry type codes 8 and above, such as a Triangle (17), when reading. Previously the type was read as `code & 0x7`, so these codes parsed as another type: a Triangle as a Point (#104).
  - Read coordinates faster: `reader::Coord::new` is now inlined, and header and count fields are read straight from the buffer instead of through a `Cursor`. Previously every coordinate read was a function call from other crates; reading every coordinate of a polygon now takes about half the time (#110).
-+- Read the points of a `MultiPoint` faster by inlining the functions that parse each point. Reading every coordinate of a `MultiPoint` now takes about half the time or less.
++- Read the points of a `MultiPoint` faster by inlining the functions that parse each point. Reading every coordinate of a `MultiPoint` now takes about half the time on an Apple M3 and about a fifth on x86-64.
  
  ## 0.9.3 - 2026-10-14
  
@@ -26,10 +26,10 @@ index d951996..bd91f02 100644
  doctest = true
 diff --git a/benches/coords.rs b/benches/coords.rs
 new file mode 100644
-index 0000000..7df3568
+index 0000000..829f0b1
 --- /dev/null
 +++ b/benches/coords.rs
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,146 @@
 +//! Read every coordinate of a geometry through the `geo-traits` accessors.
 +
 +use criterion::{criterion_group, criterion_main, BenchmarkId, Throughput};
@@ -95,8 +95,8 @@ index 0000000..7df3568
 +
 +const EMPTY: Bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
 +
-+// `inline(always)`, because LLVM otherwise may or may not inline it depending on the reader's code,
-+// and then the call dominates the timings.
++// The inlining of these functions is fixed. Otherwise it can change along with the reader's code, and
++// then the timings of loops that the reader's change doesn't touch move too.
 +#[inline(always)]
 +fn extend(bounds: Bounds, coord: impl CoordTrait<T = f64>) -> Bounds {
 +    let (x, y) = (coord.x(), coord.y());
@@ -108,6 +108,7 @@ index 0000000..7df3568
 +    ]
 +}
 +
++#[inline(never)]
 +fn line_string_bounds(line: &impl LineStringTrait<T = f64>) -> Bounds {
 +    let mut bounds = EMPTY;
 +    for coord in line.coords() {
@@ -116,6 +117,7 @@ index 0000000..7df3568
 +    bounds
 +}
 +
++#[inline(never)]
 +fn polygon_bounds(polygon: &impl PolygonTrait<T = f64>) -> Bounds {
 +    let mut bounds = EMPTY;
 +    for ring in polygon.exterior().into_iter().chain(polygon.interiors()) {
@@ -126,6 +128,7 @@ index 0000000..7df3568
 +    bounds
 +}
 +
++#[inline(never)]
 +fn multi_point_bounds(points: &impl MultiPointTrait<T = f64>) -> Bounds {
 +    let mut bounds = EMPTY;
 +    for point in points.points() {
