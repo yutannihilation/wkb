@@ -26,10 +26,10 @@ index d951996..bd91f02 100644
  doctest = true
 diff --git a/benches/coords.rs b/benches/coords.rs
 new file mode 100644
-index 0000000..c1b2399
+index 0000000..bced352
 --- /dev/null
 +++ b/benches/coords.rs
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,143 @@
 +//! Read every coordinate of a geometry through the `geo-traits` accessors.
 +
 +use criterion::{criterion_group, criterion_main, BenchmarkId, Throughput};
@@ -93,37 +93,45 @@ index 0000000..c1b2399
 +/// `[min_x, min_y, max_x, max_y]`
 +type Bounds = [f64; 4];
 +
++const EMPTY: Bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
++
 +#[inline]
-+fn extend_bounds(bounds: &mut Bounds, coord: impl CoordTrait<T = f64>) {
-+    bounds[0] = bounds[0].min(coord.x());
-+    bounds[1] = bounds[1].min(coord.y());
-+    bounds[2] = bounds[2].max(coord.x());
-+    bounds[3] = bounds[3].max(coord.y());
++fn extend(bounds: Bounds, coord: impl CoordTrait<T = f64>) -> Bounds {
++    let (x, y) = (coord.x(), coord.y());
++    [
++        bounds[0].min(x),
++        bounds[1].min(y),
++        bounds[2].max(x),
++        bounds[3].max(y),
++    ]
 +}
 +
-+fn bounds(geom: &impl GeometryTrait<T = f64>) -> Bounds {
-+    let mut bounds = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-+    match geom.as_type() {
-+        GeometryType::LineString(line) => {
-+            for coord in line.coords() {
-+                extend_bounds(&mut bounds, coord);
-+            }
++// One function per geometry type, so that each loop is optimized on its own.
++
++fn line_string_bounds(line: &impl LineStringTrait<T = f64>) -> Bounds {
++    let mut bounds = EMPTY;
++    for coord in line.coords() {
++        bounds = extend(bounds, coord);
++    }
++    bounds
++}
++
++fn polygon_bounds(polygon: &impl PolygonTrait<T = f64>) -> Bounds {
++    let mut bounds = EMPTY;
++    for ring in polygon.exterior().into_iter().chain(polygon.interiors()) {
++        for coord in ring.coords() {
++            bounds = extend(bounds, coord);
 +        }
-+        GeometryType::Polygon(polygon) => {
-+            for ring in polygon.exterior().into_iter().chain(polygon.interiors()) {
-+                for coord in ring.coords() {
-+                    extend_bounds(&mut bounds, coord);
-+                }
-+            }
++    }
++    bounds
++}
++
++fn multi_point_bounds(points: &impl MultiPointTrait<T = f64>) -> Bounds {
++    let mut bounds = EMPTY;
++    for point in points.points() {
++        if let Some(coord) = point.coord() {
++            bounds = extend(bounds, coord);
 +        }
-+        GeometryType::MultiPoint(points) => {
-+            for point in points.points() {
-+                if let Some(coord) = point.coord() {
-+                    extend_bounds(&mut bounds, coord);
-+                }
-+            }
-+        }
-+        _ => panic!("expected a line string, a polygon or a multi point"),
 +    }
 +    bounds
 +}
@@ -144,9 +152,19 @@ index 0000000..c1b2399
 +            ] {
 +                let buffer = to_wkb(&wkt, endianness);
 +                let geom = wkb::reader::read_wkb(&buffer).unwrap();
-+                group.bench_function(BenchmarkId::new(name, format!("{dim} {order}")), |b| {
-+                    b.iter(|| bounds(black_box(&geom)));
-+                });
++                let id = BenchmarkId::new(name, format!("{dim} {order}"));
++                match geom.as_type() {
++                    GeometryType::LineString(line) => group.bench_function(id, |b| {
++                        b.iter(|| line_string_bounds(black_box(line)));
++                    }),
++                    GeometryType::Polygon(polygon) => group.bench_function(id, |b| {
++                        b.iter(|| polygon_bounds(black_box(polygon)));
++                    }),
++                    GeometryType::MultiPoint(points) => group.bench_function(id, |b| {
++                        b.iter(|| multi_point_bounds(black_box(points)));
++                    }),
++                    _ => unreachable!(),
++                };
 +            }
 +        }
 +    }

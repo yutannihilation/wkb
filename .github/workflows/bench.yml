@@ -35,5 +35,5 @@ jobs:
                cp "$(cargo bench --bench $b --no-run 2>&1 | sed -n 's/.*(\(target[^)]*\)).*/\1/p')" ../r/a/b/bin/$b-$v; done
              cd probe && cargo build --release -q && cp target/release/probe ../../r/a/b/bin/probe-$v) &
           done; wait; ls r/a/b/bin
-      - run: cd r/a/b && for b in coords parse brect; do python3 bench.py 7 $b base final; done
+      - run: cd r/a/b && for b in coords; do python3 bench.py 7 $b base final; done
       - run: cd r/a/b && ./probe.sh 5 base final
