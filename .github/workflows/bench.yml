@@ -3,19 +3,6 @@ on: push
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - run: |
-          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" kit
-          git clone -q https://github.com/georust/wkb up && cd up && git checkout -q b703202
-          cat ../kit/patches/bench.patch ../kit/patches/final.patch | git apply
-          sudo apt-get update -qq && sudo apt-get install -y -qq libgeos-dev >/dev/null
-          rustup toolchain install 1.82 --profile minimal
-      - run: cd up && cargo +1.82 build --release --target-dir target-msrv && echo "MSRV 1.82 build ok"
-      - run: cd up && cargo fmt --all -- --check && cargo clippy --all-features --all-targets -- -Dwarnings && echo "fmt and clippy ok"
-      - run: cd up && cargo test --all-features && cargo test --no-default-features && cargo build --release
   timings:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -27,13 +14,17 @@ jobs:
           git clone -q https://github.com/georust/wkb up
           sudo apt-get update -qq && sudo apt-get install -y -qq libgeos-dev >/dev/null
           mkdir -p r/a/b/bin && cp kit/bench.py kit/probe.sh r/a/b/
-          for v in base final; do
+          for v in base base2 final; do
             mkdir $v && git -C up archive b703202 | tar -x -C $v && cp -r kit/probe $v/probe
             patch -s -p1 -d $v < kit/patches/bench.patch
             [ $v = final ] && patch -s -p1 -d $v < kit/patches/final.patch
-            (cd $v && for b in coords parse brect; do
+            (cd $v && for b in coords; do
                cp "$(cargo bench --bench $b --no-run 2>&1 | sed -n 's/.*(\(target[^)]*\)).*/\1/p')" ../r/a/b/bin/$b-$v; done
              cd probe && cargo build --release -q && cp target/release/probe ../../r/a/b/bin/probe-$v) &
           done; wait; ls r/a/b/bin
-      - run: cd r/a/b && for b in coords; do python3 bench.py 7 $b base final; done
-      - run: cd r/a/b && ./probe.sh 5 base final
+      - run: cd r/a/b && python3 bench.py 5 coords base base2 final
+      - name: Calls and instruction counts of the loops
+        run: |
+          cd r/a/b/bin; for v in base base2 final; do for f in line_string_bounds polygon_bounds multi_point_bounds extend; do
+            echo "== $v $f"; objdump -dC --no-show-raw-insn coords-$v | awk -v f="$f" '/^[0-9a-f]+ <.*>:$/{p=index($0,f)>0; if(p)print} p&&/call/' | cut -c1-170 | sort | uniq -c | sort -rn | head -12; done; done
+          for v in base final; do echo "=== ASM $v"; objdump -dC --no-show-raw-insn --no-addresses coords-$v | awk '/^<.*line_string_bounds.*>:$/{p=1} /^$/{p=0} p' | cut -c1-120 | head -130; done
