@@ -1,0 +1,23 @@
+name: x86-64 coordinate read timings
+on: push
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Build all variants
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)'; rustc -vV
+          git clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" kit
+          git clone -q https://github.com/georust/wkb up
+          mkdir bin && cp kit/probe.sh .
+          for v in v093 base a b ab c d d2; do
+            rev=b703202; [ $v = v093 ] && rev=v0.9.3
+            mkdir $v && git -C up archive $rev | tar -x -C $v && cp -r kit/probe $v/probe
+            if [ -f kit/patches/$v.patch ]; then patch -s -p1 -d $v < kit/patches/$v.patch; fi
+            (cd $v/probe && cargo build --release 2>&1 | grep -E '^error|Finished' && cp target/release/probe ../../bin/probe-$v) &
+          done; wait
+      - name: Time them, alternated
+        run: ./probe.sh 5 v093 base a b ab c d d2 | tee result.txt

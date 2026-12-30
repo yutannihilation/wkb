@@ -1,0 +1,64 @@
+--- x/src/reader/coord.rs	2026-11-22 12:49:14
++++ x/src/reader/coord.rs	2026-12-30 11:11:21
+@@ -36,6 +36,16 @@
+         }
+     }
+ 
++    /// The coordinate that starts at `offset` of `buf`.
++    #[inline]
++    pub(crate) fn at(buf: &'a [u8], offset: usize, byte_order: Endianness, dim: Dimension) -> Self {
++        Self {
++            buf: &buf[offset..offset + dim.size() * F64_WIDTH as usize],
++            byte_order,
++            dim,
++        }
++    }
++
+     #[inline]
+     fn get_x(&self) -> f64 {
+         let mut reader = Cursor::new(self.buf);
+--- x/src/reader/linearring.rs	2026-11-22 12:49:14
++++ x/src/reader/linearring.rs	2026-12-30 11:11:21
+@@ -112,8 +112,8 @@
+ 
+     #[inline]
+     unsafe fn coord_unchecked(&self, i: usize) -> Self::CoordType<'_> {
+-        let offset = self.coord_offset(i as u64);
+-        Coord::new(&self.buf[offset as usize..], self.byte_order, self.dim)
++        let offset = self.coord_offset(i as u64) as usize;
++        Coord::at(self.buf, offset, self.byte_order, self.dim)
+     }
+ }
+ 
+@@ -130,8 +130,8 @@
+ 
+     #[inline]
+     unsafe fn coord_unchecked(&self, i: usize) -> Self::CoordType<'_> {
+-        let offset = self.coord_offset(i as u64);
+-        Coord::new(&self.buf[offset as usize..], self.byte_order, self.dim)
++        let offset = self.coord_offset(i as u64) as usize;
++        Coord::at(self.buf, offset, self.byte_order, self.dim)
+     }
+ }
+ 
+--- x/src/reader/linestring.rs	2026-11-22 12:49:14
++++ x/src/reader/linestring.rs	2026-12-30 11:11:21
+@@ -118,8 +118,7 @@
+     #[inline]
+     unsafe fn coord_unchecked(&self, i: usize) -> Self::CoordType<'_> {
+         let coord_offset = self.coord_offset(i as u64) as usize;
+-        let buf = &self.buf[coord_offset..];
+-        Coord::new(buf, self.byte_order, self.dim)
++        Coord::at(self.buf, coord_offset, self.byte_order, self.dim)
+     }
+ }
+ 
+@@ -137,7 +136,6 @@
+     #[inline]
+     unsafe fn coord_unchecked(&self, i: usize) -> Self::CoordType<'_> {
+         let coord_offset = self.coord_offset(i as u64) as usize;
+-        let buf = &self.buf[coord_offset..];
+-        Coord::new(buf, self.byte_order, self.dim)
++        Coord::at(self.buf, coord_offset, self.byte_order, self.dim)
+     }
+ }
