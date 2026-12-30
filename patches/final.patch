@@ -1,0 +1,49 @@
+diff --git a/src/common.rs b/src/common.rs
+index 2c35c22..64ec5aa 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -192,6 +192,7 @@ pub enum Endianness {
+ impl TryFrom<u8> for Endianness {
+     type Error = WkbError;
+ 
++    #[inline]
+     fn try_from(value: u8) -> Result<Self, Self::Error> {
+         match value {
+             0 => Ok(Self::BigEndian),
+diff --git a/src/reader/multipoint.rs b/src/reader/multipoint.rs
+index 81b5768..5fe4deb 100644
+--- a/src/reader/multipoint.rs
++++ b/src/reader/multipoint.rs
+@@ -112,6 +112,7 @@ impl<'a> MultiPointTrait for MultiPoint<'a> {
+         self.num_points as usize
+     }
+ 
++    #[inline]
+     unsafe fn point_unchecked(&self, i: usize) -> Self::InnerPointType<'_> {
+         self.point_at(i)
+     }
+@@ -127,6 +128,7 @@ impl<'a> MultiPointTrait for &MultiPoint<'a> {
+         self.num_points as usize
+     }
+ 
++    #[inline]
+     unsafe fn point_unchecked(&self, i: usize) -> Self::InnerPointType<'_> {
+         (*self).point_at(i)
+     }
+diff --git a/src/reader/point.rs b/src/reader/point.rs
+index 2c47839..8108311 100644
+--- a/src/reader/point.rs
++++ b/src/reader/point.rs
+@@ -20,10 +20,12 @@ pub struct Point<'a> {
+ }
+ 
+ impl<'a> Point<'a> {
++    #[inline]
+     pub(crate) fn new(buf: &'a [u8], byte_order: Endianness, dim: Dimension) -> Self {
+         Self::try_new(buf, byte_order, dim).unwrap()
+     }
+ 
++    #[inline]
+     pub(crate) fn try_new(
+         buf: &'a [u8],
+         byte_order: Endianness,
